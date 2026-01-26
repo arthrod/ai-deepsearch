@@ -4,6 +4,7 @@ import { SystemContext, getNextAction, type OurMessageAnnotation } from "./syste
 import { answerQuestion } from "./answer-question";
 import { summarizeURL } from "~/server/summarizer";
 import { queryRewriter } from "./query-rewriter";
+import { checkIsSafe } from "./guardrail";
 import { env } from "~/env";
 import type { StreamTextResult, StreamTextOnFinishCallback } from "ai";
 import type { Message } from "ai";
@@ -132,6 +133,16 @@ export async function runAgentLoop(
   onFinish?: StreamTextOnFinishCallback<{}>,
   userLocation?: UserLocation,
 ): Promise<StreamTextResult<{}, string>> {
+  // Check if the question is safe to process
+  const safetyCheck = await checkIsSafe(conversationHistory);
+  
+  if (safetyCheck.classification === "refuse") {
+    throw new Error(
+      safetyCheck.reason ||
+      "I cannot process this request as it violates our safety guidelines. Please rephrase your question or ask something else."
+    );
+  }
+
   const ctx = new SystemContext(conversationHistory, userLocation);
 
   // Always start with a query rewriter to plan and execute initial research
