@@ -57,6 +57,14 @@ Please provide:
 
 The queries should be designed to work together as a cohesive research strategy.
 
+${context.getLatestFeedback() ? `
+IMPORTANT: The evaluator has provided the following feedback about what information is still needed:
+
+${context.getLatestFeedback()}
+
+Use this feedback to guide your research plan and queries. Focus on addressing the specific gaps and missing information identified by the evaluator.
+` : ""}
+
 Here is the conversation history for context:
 
 ${context.getConversationHistory()}
