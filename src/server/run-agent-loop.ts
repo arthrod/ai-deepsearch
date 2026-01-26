@@ -143,7 +143,10 @@ export async function runAgentLoop(
     } else {
       // On subsequent iterations, decide whether to continue or answer
       const nextAction = await getNextAction(ctx, langfuseTraceId);
-      
+
+      // Store the feedback from the evaluation
+      ctx.setLatestFeedback(nextAction.reasoning);
+
       if (nextAction.type === "continue") {
         // Generate a research plan and queries
         const queryPlan = await queryRewriter(ctx, langfuseTraceId);
