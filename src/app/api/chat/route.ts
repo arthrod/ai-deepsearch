@@ -317,6 +317,12 @@ export async function POST(request: Request) {
     },
     onError: (e) => {
       console.error(e);
+      
+      // If it's a guardrail error, return the specific reason
+      if (e instanceof Error) {
+        return e.message;
+      }
+      
       return "Oops, an error occured!";
     },
   });
