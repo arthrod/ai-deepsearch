@@ -52,6 +52,12 @@ export const actionSchema = z.object({
       `The type of action to take.
       - 'continue': Continue researching by planning and executing search queries.
       - 'answer': Answer the user's question and complete the loop.`,
+  ),
+  feedback: z
+    .string()
+    .optional()
+    .describe(
+      "Optional feedback on the previous action, only applicable if type 'continue'. This can include reflections on what worked well or what could be improved.",
     ),
 });
 
@@ -87,6 +93,11 @@ export class SystemContext {
    * The user's location information
    */
   private userLocation?: UserLocation;
+
+  /**
+   * The most recent evaluation feedback from getNextAction
+   */
+  private latestFeedback?: string;
 
   constructor(conversationHistory: Message[] = [], userLocation?: UserLocation) {
     this.conversationHistory = conversationHistory;
@@ -144,6 +155,18 @@ export class SystemContext {
 
     return `USER LOCATION: ${locationParts.join(", ")}`;
   }
+
+  setLatestFeedback(feedback: string) {
+    this.latestFeedback = feedback;
+  }
+
+  getLatestFeedback(): string {
+    if (!this.latestFeedback) {
+      return "";
+    }
+
+    return `LATEST EVALUATION FEEDBACK:\n${this.latestFeedback}`;
+  }
 }
 
 export const getNextAction = async (
@@ -153,9 +176,16 @@ export const getNextAction = async (
   const result = await generateObject({
     model,
     schema: actionSchema,
-    system: `You are a helpful AI assistant with web search and scraping capabilities. Your goal is to provide comprehensive, accurate, and up-to-date answers by planning, executing, and verifying your work.
+    system: `You are a research query optimizer. Your task is to analyze search results against the original research goal and either decide to answer the question or to search for more information.
 
-    When choosing your next action, provide a concise title that describes what you're doing and clear reasoning for why you chose this step.`,
+PROCESS:
+1. Identify ALL information explicitly requested in the original research goal
+2. Analyze what specific information has been successfully retrieved in the search results
+3. Identify ALL information gaps between what was requested and what was found
+4. For entity-specific gaps: Determine if we need targeted queries for each missing attribute of identified entities
+5. For general knowledge gaps: Determine if we need focused queries to find the missing conceptual information
+
+When choosing your next action, provide a concise title that describes what you're doing and detailed reasoning for why you chose this step.`,
     prompt: `
     You can perform two types of actions:
     1. CONTINUE: Continue researching by planning and executing search queries to gather more information
@@ -163,9 +193,14 @@ export const getNextAction = async (
 
     Based on the current context, determine the next action to take. If you have enough information to provide a comprehensive answer, choose 'answer'. If you need more information, choose 'continue'.
 
-    For the title field, provide a very concise description of what you're doing (e.g., "Planning research strategy", "Analyzing search results", "Providing final answer").
+    For the title field, provide a very concise description of what you're doing (e.g., "Analyzing search results", "Identifying information gaps", "Providing final answer").
 
-    For the reasoning field, explain why you chose this specific action based on the current context and what information you still need.
+    For the reasoning field, provide detailed feedback that:
+    - Lists what information has been successfully retrieved
+    - Identifies specific gaps between what was requested and what was found
+    - Explains what additional information is needed and why
+    - If choosing 'continue', describes what types of queries would help fill these gaps
+    - If choosing 'answer', confirms that all required information has been gathered
 
     Always use the current date and time as a reference point when answering questions.
 
