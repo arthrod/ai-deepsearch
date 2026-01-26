@@ -5,6 +5,7 @@ import { answerQuestion } from "./answer-question";
 import { summarizeURL } from "~/server/summarizer";
 import { queryRewriter } from "./query-rewriter";
 import { checkIsSafe } from "./guardrail";
+import { checkIfQuestionNeedsClarification, respondWithClarificationRequest } from "./clarification";
 import { env } from "~/env";
 import type { StreamTextResult, StreamTextOnFinishCallback } from "ai";
 import type { Message } from "ai";
@@ -135,11 +136,22 @@ export async function runAgentLoop(
 ): Promise<StreamTextResult<{}, string>> {
   // Check if the question is safe to process
   const safetyCheck = await checkIsSafe(conversationHistory);
-  
+
   if (safetyCheck.classification === "refuse") {
     throw new Error(
       safetyCheck.reason ||
       "I cannot process this request as it violates our safety guidelines. Please rephrase your question or ask something else."
+    );
+  }
+
+  // Check if the question needs clarification
+  const clarificationCheck = await checkIfQuestionNeedsClarification(conversationHistory, langfuseTraceId);
+
+  if (clarificationCheck.needsClarification) {
+    return respondWithClarificationRequest(
+      conversationHistory,
+      clarificationCheck.reason ?? "The question needs clarification",
+      langfuseTraceId
     );
   }
 
