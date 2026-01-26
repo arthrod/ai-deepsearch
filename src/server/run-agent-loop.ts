@@ -9,6 +9,23 @@ import type { StreamTextResult, StreamTextOnFinishCallback } from "ai";
 import type { Message } from "ai";
 import type { UserLocation } from "~/utils/location";
 
+// Helper function to extract domain from URL
+function extractDomain(url: string): string {
+  try {
+    const urlObj = new URL(url);
+    return urlObj.hostname;
+  } catch {
+    return "";
+  }
+}
+
+// Helper function to get favicon URL
+function getFaviconUrl(url: string): string {
+  const domain = extractDomain(url);
+  if (!domain) return "";
+  return `https://www.google.com/s2/favicons?domain=${domain}&sz=64`;
+}
+
 async function searchAndScrapeWeb(
   query: string,
   conversationHistory: Message[],
@@ -20,16 +37,27 @@ async function searchAndScrapeWeb(
       undefined, // no abort signal in this context
     );
 
-    if (!results || !results.organic || results.organic.length === 0) {
-      return [{
-        title: "No results found",
-        url: "",
-        snippet: "No search results were found for this query. Please try rephrasing your search or ask a different question.",
-        date: "N/A",
-        scrapedContent: "No content available",
-        summary: "No content available"
-      }];
+    if (!results?.organic || results.organic.length === 0) {
+      return {
+        results: [{
+          title: "No results found",
+          url: "",
+          snippet: "No search results were found for this query. Please try rephrasing your search or ask a different question.",
+          date: "N/A",
+          scrapedContent: "No content available",
+          summary: "No content available"
+        }],
+        sources: []
+      };
     }
+
+    // Extract sources for display (before summarization)
+    const sources = results.organic.map((result) => ({
+      title: result.title ?? "Untitled",
+      url: result.link ?? "",
+      snippet: result.snippet ?? "No description available",
+      favicon: result.link ? getFaviconUrl(result.link) : undefined,
+    }));
 
     // Extract URLs from search results
     const urls = results.organic
@@ -72,20 +100,28 @@ async function searchAndScrapeWeb(
     const summaries = await Promise.all(summarizationPromises);
 
     // Combine search results with summaries
-    return searchResultsWithContent.map((result, index) => ({
+    const finalResults = searchResultsWithContent.map((result, index) => ({
       ...result,
       summary: summaries[index]?.summary || "Failed to generate summary"
     }));
+
+    return {
+      results: finalResults,
+      sources
+    };
   } catch (error) {
     console.error("Search and scrape error:", error);
-    return [{
-      title: "Search Error",
-      url: "",
-      snippet: "I encountered an error while searching. Please try again or rephrase your question.",
-      date: "N/A",
-      scrapedContent: "Error occurred during search and scrape operation",
-      summary: "Error occurred during search and scrape operation"
-    }];
+    return {
+      results: [{
+        title: "Search Error",
+        url: "",
+        snippet: "I encountered an error while searching. Please try again or rephrase your question.",
+        date: "N/A",
+        scrapedContent: "Error occurred during search and scrape operation",
+        summary: "Error occurred during search and scrape operation"
+      }],
+      sources: []
+    };
   }
 }
 
@@ -122,23 +158,34 @@ export async function runAgentLoop(
       }
       
       // Execute all queries in parallel for maximum speed
-      const searchPromises = queryPlan.queries.map(query => 
+      const searchPromises = queryPlan.queries.map(query =>
         searchAndScrapeWeb(query, conversationHistory, langfuseTraceId)
       );
-      
+
       const searchResultsArrays = await Promise.all(searchPromises);
-      
+
+      // Collect all sources from all queries for display
+      const allSources = searchResultsArrays.flatMap(result => result.sources);
+
+      // Write SOURCES annotation if we have sources and writeMessageAnnotation is provided
+      if (writeMessageAnnotation && allSources.length > 0) {
+        writeMessageAnnotation({
+          type: "SOURCES",
+          sources: allSources,
+        } satisfies OurMessageAnnotation);
+      }
+
       // Report all search results to the context
       queryPlan.queries.forEach((query, index) => {
-        const results = searchResultsArrays[index];
-        if (results) {
+        const searchData = searchResultsArrays[index];
+        if (searchData) {
           ctx.reportSearch({
             query: query,
-            results: results,
+            results: searchData.results,
           });
         }
       });
-      
+
       isFirstIteration = false;
     } else {
       // On subsequent iterations, decide whether to continue or answer
@@ -161,19 +208,30 @@ export async function runAgentLoop(
         }
         
         // Execute all queries in parallel for maximum speed
-        const searchPromises = queryPlan.queries.map(query => 
+        const searchPromises = queryPlan.queries.map(query =>
           searchAndScrapeWeb(query, conversationHistory, langfuseTraceId)
         );
-        
+
         const searchResultsArrays = await Promise.all(searchPromises);
-        
+
+        // Collect all sources from all queries for display
+        const allSources = searchResultsArrays.flatMap(result => result.sources);
+
+        // Write SOURCES annotation if we have sources and writeMessageAnnotation is provided
+        if (writeMessageAnnotation && allSources.length > 0) {
+          writeMessageAnnotation({
+            type: "SOURCES",
+            sources: allSources,
+          } satisfies OurMessageAnnotation);
+        }
+
         // Report all search results to the context
         queryPlan.queries.forEach((query, index) => {
-          const results = searchResultsArrays[index];
-          if (results) {
+          const searchData = searchResultsArrays[index];
+          if (searchData) {
             ctx.reportSearch({
               query: query,
-              results: results,
+              results: searchData.results,
             });
           }
         });
