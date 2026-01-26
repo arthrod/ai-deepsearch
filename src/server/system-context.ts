@@ -28,14 +28,24 @@ export interface AnswerAction {
 
 export type Action = z.infer<typeof actionSchema>;
 
-export type OurMessageAnnotation = {
-  type: "NEW_ACTION";
-  action: Action;
-  queryPlan?: {
-    plan: string;
-    queries: string[];
-  };
-};
+export type OurMessageAnnotation =
+  | {
+      type: "NEW_ACTION";
+      action: Action;
+      queryPlan?: {
+        plan: string;
+        queries: string[];
+      };
+    }
+  | {
+      type: "SOURCES";
+      sources: Array<{
+        title: string;
+        url: string;
+        snippet: string;
+        favicon?: string;
+      }>;
+    };
 
 export const actionSchema = z.object({
   title: z
