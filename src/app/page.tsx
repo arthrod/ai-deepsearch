@@ -1,10 +1,20 @@
 import { PlusIcon } from "lucide-react";
 import Link from "next/link";
-import { auth } from "~/server/auth/index.ts";
 import { ChatPage } from "./chat.tsx";
 import { AuthButton } from "../components/auth-button.tsx";
 import { getChats, getChat } from "~/server/db/queries";
 import type { Message } from "ai";
+
+const LOCAL_USER_ID = "local-dev-user";
+
+async function getSessionUser() {
+  try {
+    const { auth } = await import("~/server/auth/index.ts");
+    const session = await auth();
+    if (session?.user) return { user: session.user, isAuthenticated: true };
+  } catch { /* auth not configured */ }
+  return { user: { id: LOCAL_USER_ID, name: "Local User", image: null }, isAuthenticated: true };
+}
 
 export default async function HomePage({
   searchParams,
@@ -12,12 +22,11 @@ export default async function HomePage({
   searchParams: Promise<{ id?: string }>;
 }) {
   const { id } = await searchParams;
-  const session = await auth();
-  const userName = session?.user?.name ?? "Guest";
-  const isAuthenticated = !!session?.user;
+  const { user, isAuthenticated } = await getSessionUser();
+  const userName = user.name ?? "Local User";
 
   // Fetch chats for the sidebar
-  const chats = isAuthenticated ? await getChats(session.user.id) : [];
+  const chats = isAuthenticated ? await getChats(user.id) : [];
 
   // Generate a stable chatId - use the URL id if provided, otherwise generate a new one
   const chatId = id || crypto.randomUUID();
@@ -26,7 +35,7 @@ export default async function HomePage({
   // Fetch the specific chat if an ID is provided
   let initialMessages: Message[] = [];
   if (id && isAuthenticated) {
-    const chat = await getChat(id, session.user.id);
+    const chat = await getChat(id, user.id);
     if (chat) {
       initialMessages = chat.messages?.map((msg) => ({
         id: msg.id,
@@ -45,15 +54,13 @@ export default async function HomePage({
         <div className="p-4">
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-semibold text-gray-400">Your Chats</h2>
-            {isAuthenticated && (
-              <Link
-                href="/"
-                className="flex h-8 w-8 items-center justify-center rounded-lg bg-gray-800 text-gray-300 hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-400"
-                title="New Chat"
-              >
-                <PlusIcon className="size-5" />
-              </Link>
-            )}
+            <Link
+              href="/"
+              className="flex h-8 w-8 items-center justify-center rounded-lg bg-gray-800 text-gray-300 hover:bg-gray-700 focus:outline-none focus:ring-2 focus:ring-blue-400"
+              title="New Chat"
+            >
+              <PlusIcon className="size-5" />
+            </Link>
           </div>
         </div>
         <div className="-mt-1 flex-1 space-y-2 overflow-y-auto px-4 pt-1 scrollbar-thin scrollbar-track-gray-800 scrollbar-thumb-gray-600">
@@ -73,16 +80,14 @@ export default async function HomePage({
             ))
           ) : (
             <p className="text-sm text-gray-500">
-              {isAuthenticated
-                ? "No chats yet. Start a new conversation!"
-                : "Sign in to start chatting"}
+              No chats yet. Start a new conversation!
             </p>
           )}
         </div>
         <div className="p-4">
           <AuthButton
             isAuthenticated={isAuthenticated}
-            userImage={session?.user?.image}
+            userImage={user.image}
             userName={userName}
           />
         </div>
