@@ -128,12 +128,6 @@ export const ChatPage = ({ userName, isAuthenticated, chatId, isNewChat, initial
   }, [data, router]);
 
   const handleProtectedSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    if (!isAuthenticated) {
-      e.preventDefault();
-      setModalOpen(true);
-      return;
-    }
-
     if (rateLimit.isExceeded) {
       e.preventDefault();
       toast.error("Daily request limit reached! Please try again tomorrow.");
@@ -143,7 +137,7 @@ export const ChatPage = ({ userName, isAuthenticated, chatId, isNewChat, initial
     handleSubmit(e);
   };
 
-  const isInputDisabled = isLoading || rateLimit.isExceeded || !isAuthenticated;
+  const isInputDisabled = isLoading || rateLimit.isExceeded;
   const inputPlaceholder = rateLimit.isExceeded
     ? "Daily limit reached. Try again tomorrow."
     : "Say something...";
